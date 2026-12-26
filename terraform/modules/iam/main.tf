@@ -82,7 +82,6 @@ resource "aws_iam_role" "github_oidc" {
       Condition = {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-          "token.actions.githubusercontent.com:repository_owner" = var.github_owner
         }
         StringLike = {
           # GitHub OIDC token sub format: repo:owner@id/repo@id:ref:refs/heads/branch
