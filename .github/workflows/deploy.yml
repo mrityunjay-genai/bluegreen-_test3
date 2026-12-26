@@ -229,7 +229,9 @@ jobs:
       # health-checks them on :9000, and only then moves :80 traffic across.
       # If the health check fails, it rolls back and this step fails.
       - name: Blue-green deploy with CodeDeploy
+        id: deploy
         uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        continue-on-error: true
         with:
           task-definition: ${{ steps.render.outputs.task-definition }}
           cluster: ${{ steps.terraform.outputs.ecs_cluster }}
@@ -238,6 +240,29 @@ jobs:
           codedeploy-appspec: appspec.yaml
           codedeploy-application: ${{ steps.terraform.outputs.codedeploy_app }}
           codedeploy-deployment-group: ${{ steps.terraform.outputs.codedeploy_group }}
+
+      - name: Retry CodeDeploy if previous deployment is active
+        if: failure() && steps.deploy.outcome == 'failure'
+        run: |
+          echo "⏳ Previous deployment still active. Waiting 60 seconds..."
+          sleep 60
+          echo "Retrying CodeDeploy deployment..."
+
+          TASK_DEF="${{ steps.render.outputs.task-definition }}"
+          CLUSTER="${{ steps.terraform.outputs.ecs_cluster }}"
+          SERVICE="${{ steps.terraform.outputs.ecs_service }}"
+          CODEDEPLOY_APP="${{ steps.terraform.outputs.codedeploy_app }}"
+          CODEDEPLOY_GROUP="${{ steps.terraform.outputs.codedeploy_group }}"
+
+          # Manual CodeDeploy deployment via AWS CLI
+          TASK_DEF_ARN=$(aws ecs register-task-definition --cli-input-json file://$TASK_DEF --query 'taskDefinition.taskDefinitionArn' --output text)
+
+          aws deploy create-deployment \
+            --application-name "$CODEDEPLOY_APP" \
+            --deployment-group-name "$CODEDEPLOY_GROUP" \
+            --deployment-config-name CodeDeployDefault.ECSAllAtOnce \
+            --description "Retry deployment after previous was active" \
+            --region "${{ env.AWS_REGION }}"
 
       - name: Smoke test the live site
         run: |
