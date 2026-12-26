@@ -153,6 +153,14 @@ resource "aws_iam_role_policy" "github_oidc_policy" {
           "iam:PassRole"
         ]
         Resource = "arn:aws:iam::*:role/*"
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "elasticloadbalancing:DescribeLoadBalancers",
+          "elasticloadbalancing:DescribeTargetGroups"
+        ]
+        Resource = "*"
       }
     ]
   })
