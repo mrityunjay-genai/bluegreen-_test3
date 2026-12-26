@@ -1,5 +1,8 @@
 # ECS Module - Cluster, Task Definition, Service, Logging
 
+# Data source for current AWS region
+data "aws_region" "current" {}
+
 # CloudWatch Log Group
 resource "aws_cloudwatch_log_group" "app" {
   name              = "/ecs/${var.project_name}"
@@ -45,7 +48,7 @@ resource "aws_ecs_task_definition" "app" {
       logDriver = "awslogs"
       options = {
         "awslogs-group"         = aws_cloudwatch_log_group.app.name
-        "awslogs-region"        = data.aws_caller_identity.current.account_id
+        "awslogs-region"        = data.aws_region.current.name
         "awslogs-stream-prefix" = "ecs"
       }
     }
