@@ -152,11 +152,11 @@ jobs:
             ((FAIL++))
           fi
 
-          if [[ "$SUB" == repo:mrityunjay-genai/bluegreen_test2* ]]; then
-            echo "  ✅ sub matches"
+          if [[ "$SUB" == repo:mrityunjay-genai@*/bluegreen_test2@* ]]; then
+            echo "  ✅ sub matches (new GitHub format with IDs)"
             ((PASS++))
           else
-            echo "  ❌ sub MISMATCH: expected pattern 'repo:mrityunjay-genai/bluegreen_test2:*', got '$SUB'"
+            echo "  ❌ sub MISMATCH: expected pattern 'repo:mrityunjay-genai@*/bluegreen_test2@*:*', got '$SUB'"
             ((FAIL++))
           fi
 
