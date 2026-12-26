@@ -85,41 +85,43 @@ jobs:
           fi
 
       - name: Debug OIDC Token Claims
+        shell: bash
         run: |
-          # GitHub Actions provides token request URL and token
+          sudo apt-get update -qq
+          sudo apt-get install -y jq
+
           echo "GitHub Actions Context:"
-          echo "  Repository: ${{ github.repository }}"
-          echo "  Ref: ${{ github.ref }}"
-          echo "  Ref Name: ${{ github.ref_name }}"
-          echo "  Event: ${{ github.event_name }}"
+          echo "Repository : ${{ github.repository }}"
+          echo "Ref        : ${{ github.ref }}"
+          echo "Branch     : ${{ github.ref_name }}"
+          echo "Event      : ${{ github.event_name }}"
           echo ""
-          echo "Expected OIDC Subject:"
-          echo "  repo:${{ github.repository }}:ref:${{ github.ref }}"
-          echo ""
-          echo "Role to Assume:"
-          echo "  ${{ secrets.AWS_ROLE_ARN }}"
-          echo ""
-          if [ -n "$ACTIONS_ID_TOKEN_REQUEST_URL" ]; then
-            echo "OIDC Token Request Available ✓"
-            echo "Requesting token from: $ACTIONS_ID_TOKEN_REQUEST_URL"
-            TOKEN=$(curl -s "$ACTIONS_ID_TOKEN_REQUEST_URL" -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" | jq -r '.token')
-            if [ -n "$TOKEN" ]; then
-              echo "Token obtained ✓"
-              echo ""
-              echo "Decoded Token Claims:"
-              # echo "$TOKEN" | cut -d. -f2 | base64 -d 2>/dev/null | jq . || echo "(Could not decode)"
-              PAYLOAD=$(echo "$TOKEN" | cut -d. -f2)
 
-              # Add padding for base64url decoding
-              while [ $(( ${#PAYLOAD} % 4 )) -ne 0 ]; do
-                PAYLOAD="${PAYLOAD}="
-              done
+          RESPONSE=$(curl -s \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com")
 
-              echo "$PAYLOAD" | tr '_-' '/+' | base64 -d | jq . || echo "Failed to decode token"
-                          fi
-                        else
-                          echo "OIDC Token Request Not Available ✗"
-          fi
+          echo "OIDC Response:"
+          echo "$RESPONSE"
+
+          TOKEN=$(echo "$RESPONSE" | jq -r '.value // .token')
+
+          python3 <<EOF
+import base64
+import json
+
+token = """$TOKEN"""
+
+parts = token.split(".")
+payload = parts[1]
+payload += "=" * (-len(payload) % 4)
+
+claims = json.loads(base64.urlsafe_b64decode(payload))
+
+print("\n===== JWT CLAIMS =====")
+print(json.dumps(claims, indent=2))
+print("======================")
+EOF
 
       - name: Log in to AWS
         uses: aws-actions/configure-aws-credentials@v4
