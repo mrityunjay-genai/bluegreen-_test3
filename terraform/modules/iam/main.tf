@@ -123,6 +123,26 @@ resource "aws_iam_role_policy" "github_oidc_policy" {
           "ecr:CompleteLayerUpload"
         ]
         Resource = "arn:aws:ecr:*:*:repository/*"
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "ecs:DescribeTaskDefinition",
+          "ecs:DescribeServices",
+          "ecs:DescribeTaskSets",
+          "ecs:DescribeTasks"
+        ]
+        Resource = "*"
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "codedeploy:CreateDeployment",
+          "codedeploy:GetDeployment",
+          "codedeploy:GetDeploymentConfig",
+          "codedeploy:ListDeployments"
+        ]
+        Resource = "*"
       }
     ]
   })
