@@ -7,5 +7,5 @@ Resources:
       Properties:
         TaskDefinition: "<TASK_DEFINITION>"
         LoadBalancerInfo:
-          ContainerName: "app"
+          ContainerName: "bluegreen-test2-app"
           ContainerPort: 8000
