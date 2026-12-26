@@ -84,27 +84,95 @@ jobs:
             echo "✅ AWS_ROLE_ARN secret is configured"
           fi
 
-      - name: Debug OIDC Token Claims
+      - name: Comprehensive OIDC Diagnostic Test
         shell: bash
         run: |
-          apt-get update >/dev/null 2>&1 && apt-get install -y jq >/dev/null 2>&1
-          echo "GitHub Context:"
-          echo "  Repository: ${{ github.repository }}"
-          echo "  Ref: ${{ github.ref }}"
-          echo "  Branch: ${{ github.ref_name }}"
+          apt-get update >/dev/null 2>&1 && apt-get install -y jq aws-cli >/dev/null 2>&1
+
+          echo "════════════════════════════════════════════════════════"
+          echo "GITHUB CONTEXT"
+          echo "════════════════════════════════════════════════════════"
+          echo "Repository: ${{ github.repository }}"
+          echo "Branch: ${{ github.ref_name }}"
+          echo "Ref: ${{ github.ref }}"
+          echo "Actor: ${{ github.actor }}"
           echo ""
+
+          echo "════════════════════════════════════════════════════════"
+          echo "STEP 1: Get OIDC Token"
+          echo "════════════════════════════════════════════════════════"
           RESPONSE=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com")
           TOKEN=$(echo "$RESPONSE" | jq -r '.value // empty')
-          test -n "$TOKEN" || { echo "ERROR: Failed to get OIDC token"; exit 1; }
+          if [ -z "$TOKEN" ]; then
+            echo "❌ FAILED: Could not get OIDC token"
+            echo "Response: $RESPONSE"
+            exit 1
+          fi
+          echo "✅ Got OIDC token"
+
+          echo ""
+          echo "════════════════════════════════════════════════════════"
+          echo "STEP 2: Decode Token Claims"
+          echo "════════════════════════════════════════════════════════"
           PAYLOAD=$(echo "$TOKEN" | cut -d. -f2)
           PAYLOAD="${PAYLOAD}$(printf '%*s' $(((4-${#PAYLOAD}%4)%4)) | tr ' ' '=')"
-          DECODED=$(echo "$PAYLOAD" | base64 -d | jq .)
-          CLAIMS=$(echo "$DECODED" | jq '{sub,aud,repository,repository_owner,ref}')
+          DECODED=$(echo "$PAYLOAD" | base64 -d 2>/dev/null)
+          if [ -z "$DECODED" ]; then
+            echo "❌ FAILED: Could not decode token"
+            exit 1
+          fi
+
+          echo "Full token claims:"
+          echo "$DECODED" | jq .
+
           echo ""
-          echo "===== OIDC TOKEN CLAIMS ====="
-          echo "$CLAIMS"
-          echo "====================================="
-          echo "AWS_ROLE_ARN secret: ${{ secrets.AWS_ROLE_ARN }}"
+          echo "Key claims:"
+          SUB=$(echo "$DECODED" | jq -r '.sub')
+          AUD=$(echo "$DECODED" | jq -r '.aud')
+          REPO_OWNER=$(echo "$DECODED" | jq -r '.repository_owner')
+          REPO=$(echo "$DECODED" | jq -r '.repository')
+
+          echo "  sub = $SUB"
+          echo "  aud = $AUD"
+          echo "  repository_owner = $REPO_OWNER"
+          echo "  repository = $REPO"
+          echo ""
+
+          echo "════════════════════════════════════════════════════════"
+          echo "STEP 3: Trust Policy Validation"
+          echo "════════════════════════════════════════════════════════"
+          PASS=0
+          FAIL=0
+
+          if [ "$AUD" = "sts.amazonaws.com" ]; then
+            echo "  ✅ aud matches"
+            ((PASS++))
+          else
+            echo "  ❌ aud MISMATCH: expected 'sts.amazonaws.com', got '$AUD'"
+            ((FAIL++))
+          fi
+
+          if [[ "$SUB" == repo:mrityunjay-genai/bluegreen_test2* ]]; then
+            echo "  ✅ sub matches"
+            ((PASS++))
+          else
+            echo "  ❌ sub MISMATCH: expected pattern 'repo:mrityunjay-genai/bluegreen_test2:*', got '$SUB'"
+            ((FAIL++))
+          fi
+
+          if [ "$REPO_OWNER" = "mrityunjay-genai" ]; then
+            echo "  ✅ repository_owner matches"
+            ((PASS++))
+          else
+            echo "  ❌ repository_owner MISMATCH: expected 'mrityunjay-genai', got '$REPO_OWNER'"
+            ((FAIL++))
+          fi
+
+          echo ""
+          echo "Results: $PASS passed, $FAIL failed"
+          if [ $FAIL -gt 0 ]; then
+            echo "⚠️  Token claims do not match trust policy - see mismatches above"
+          fi
           echo ""
 
       - name: Log in to AWS
