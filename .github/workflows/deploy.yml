@@ -158,11 +158,11 @@ jobs:
           GITHUB_REPO="${{ github.repository }}"
           PROJECT_NAME=$(echo "$GITHUB_REPO" | sed 's|.*/||' | tr '_' '-')
 
-          # Construct resource names
-          ECR_REPOSITORY="$PROJECT_NAME"
+          # Construct resource names (must match Terraform outputs)
+          ECR_REPOSITORY="$PROJECT_NAME-app"
           ECS_CLUSTER="$PROJECT_NAME-cluster"
           ECS_SERVICE="$PROJECT_NAME-service"
-          TASK_FAMILY="$PROJECT_NAME-task"
+          TASK_FAMILY="$PROJECT_NAME-app"
           CODEDEPLOY_APP="$PROJECT_NAME-app"
           CODEDEPLOY_GROUP="$PROJECT_NAME-dg"
           APP_COLOR="blue"
