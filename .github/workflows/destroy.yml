@@ -33,7 +33,13 @@ jobs:
         run: cd terraform && terraform init
 
       - name: Terraform Destroy
-        run: cd terraform && terraform destroy -auto-approve
+        run: |
+          cd terraform
+          terraform destroy -auto-approve \
+            -var="github_owner=mrityunjay-genai" \
+            -var="github_repo_name=bluegreen_test2" \
+            -var="aws_region=us-east-2" \
+            -var="project_name=bluegreen-test2"
 
       - name: Destroy Complete
         run: echo "✅ Infrastructure destroyed"
