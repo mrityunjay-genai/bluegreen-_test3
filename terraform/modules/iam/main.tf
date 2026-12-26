@@ -144,6 +144,13 @@ resource "aws_iam_role_policy" "github_oidc_policy" {
           "codedeploy:ListDeployments"
         ]
         Resource = "*"
+      },
+      {
+        Effect = "Allow"
+        Action = [
+          "iam:PassRole"
+        ]
+        Resource = "arn:aws:iam::*:role/*"
       }
     ]
   })
