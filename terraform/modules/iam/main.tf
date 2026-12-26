@@ -141,6 +141,7 @@ resource "aws_iam_role_policy" "github_oidc_policy" {
           "codedeploy:CreateDeployment",
           "codedeploy:GetDeployment",
           "codedeploy:GetDeploymentConfig",
+          "codedeploy:GetDeploymentGroup",
           "codedeploy:ListDeployments"
         ]
         Resource = "*"
