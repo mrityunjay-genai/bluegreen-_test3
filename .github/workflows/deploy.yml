@@ -218,7 +218,7 @@ jobs:
         uses: aws-actions/amazon-ecs-render-task-definition@v1
         with:
           task-definition: task-definition.json
-          container-name: ${{ env.CONTAINER_NAME }}
+          container-name: ${{ steps.terraform.outputs.task_family }}
           image: ${{ steps.image.outputs.uri }}
           environment-variables: |
             APP_VERSION=${{ github.sha }}
