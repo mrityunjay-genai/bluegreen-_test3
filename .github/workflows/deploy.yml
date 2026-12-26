@@ -85,10 +85,9 @@ jobs:
           fi
 
       - name: Debug OIDC Token Claims
-        shell: bash
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y jq
+          sudo apt-get update -qq >/dev/null 2>&1
+          sudo apt-get install -y jq >/dev/null 2>&1
 
           echo "GitHub Actions Context:"
           echo "Repository : ${{ github.repository }}"
@@ -104,24 +103,24 @@ jobs:
           echo "OIDC Response:"
           echo "$RESPONSE"
 
-          TOKEN=$(echo "$RESPONSE" | jq -r '.value // .token')
+          TOKEN=$(echo "$RESPONSE" | jq -r '.value // .token // empty')
 
-          python3 <<EOF
-import base64
-import json
+          if [ -z "$TOKEN" ]; then
+            echo "ERROR: Failed to extract token from response"
+            exit 1
+          fi
 
-token = """$TOKEN"""
+          echo ""
+          echo "Token extracted successfully"
+          echo ""
+          echo "===== JWT CLAIMS ====="
 
-parts = token.split(".")
-payload = parts[1]
-payload += "=" * (-len(payload) % 4)
+          PAYLOAD=$(echo "$TOKEN" | cut -d. -f2)
+          PAYLOAD="${PAYLOAD}=$(printf '%*s' $(((4-${#PAYLOAD}%4)%4)) | tr ' ' '=')"
 
-claims = json.loads(base64.urlsafe_b64decode(payload))
+          echo "$PAYLOAD" | base64 -d | jq . 2>/dev/null || echo "Failed to decode JWT payload"
 
-print("\n===== JWT CLAIMS =====")
-print(json.dumps(claims, indent=2))
-print("======================")
-EOF
+          echo "======================"
 
       - name: Log in to AWS
         uses: aws-actions/configure-aws-credentials@v4
