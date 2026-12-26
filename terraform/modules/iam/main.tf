@@ -130,7 +130,8 @@ resource "aws_iam_role_policy" "github_oidc_policy" {
           "ecs:DescribeTaskDefinition",
           "ecs:DescribeServices",
           "ecs:DescribeTaskSets",
-          "ecs:DescribeTasks"
+          "ecs:DescribeTasks",
+          "ecs:RegisterTaskDefinition"
         ]
         Resource = "*"
       },
