@@ -234,7 +234,7 @@ jobs:
           task-definition: ${{ steps.render.outputs.task-definition }}
           cluster: ${{ steps.terraform.outputs.ecs_cluster }}
           service: ${{ steps.terraform.outputs.ecs_service }}
-          wait-for-service-stability: true
+          wait-for-service-stability: false
           codedeploy-appspec: appspec.yaml
           codedeploy-application: ${{ steps.terraform.outputs.codedeploy_app }}
           codedeploy-deployment-group: ${{ steps.terraform.outputs.codedeploy_group }}
