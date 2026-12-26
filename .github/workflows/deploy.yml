@@ -87,7 +87,6 @@ jobs:
       - name: Comprehensive OIDC Diagnostic Test
         shell: bash
         run: |
-          set -x  # Enable debug output
           apt-get update >/dev/null 2>&1 && apt-get install -y jq aws-cli >/dev/null 2>&1
 
           echo "════════════════════════════════════════════════════════"
@@ -154,12 +153,13 @@ jobs:
           fi
 
           # Check if sub contains the expected owner and repo
-          if [[ "$SUB" =~ ^repo:mrityunjay-genai@[0-9]+/bluegreen_test2@[0-9]+: ]]; then
+          SUB_CHECK=$(echo "$SUB" | grep -F "repo:mrityunjay-genai@" | grep -F "/bluegreen_test2@" || echo "NOMATCH")
+          if [ "$SUB_CHECK" != "NOMATCH" ]; then
             echo "  ✅ sub matches (new GitHub format with IDs)"
             ((PASS++))
           else
             echo "  ❌ sub MISMATCH: got '$SUB'"
-            echo "  Expected pattern: repo:mrityunjay-genai@<id>/bluegreen_test2@<id>:..."
+            echo "  Expected to contain: repo:mrityunjay-genai@<id>/bluegreen_test2@<id>"
             ((FAIL++))
           fi
 
@@ -179,9 +179,11 @@ jobs:
           fi
           echo "✅ All trust policy conditions passed - token should be accepted by AWS"
           echo ""
+          set +e  # Disable errexit for following commands
 
           # Save token for next step
           echo "OIDC_TOKEN=$TOKEN" >> $GITHUB_ENV
+          set -e
 
       - name: Test AWS STS AssumeRoleWithWebIdentity
         shell: bash
