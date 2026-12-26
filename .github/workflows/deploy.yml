@@ -172,6 +172,42 @@ jobs:
           echo "Results: $PASS passed, $FAIL failed"
           if [ $FAIL -gt 0 ]; then
             echo "⚠️  Token claims do not match trust policy - see mismatches above"
+            exit 1
+          fi
+          echo "✅ All trust policy conditions passed - token should be accepted by AWS"
+          echo ""
+
+          # Save token for next step
+          echo "OIDC_TOKEN=$TOKEN" >> $GITHUB_ENV
+
+      - name: Test AWS STS AssumeRoleWithWebIdentity
+        shell: bash
+        run: |
+          echo "════════════════════════════════════════════════════════"
+          echo "Testing AWS STS with OIDC Token"
+          echo "════════════════════════════════════════════════════════"
+
+          ROLE_ARN="${{ secrets.AWS_ROLE_ARN }}"
+          echo "Role ARN: $ROLE_ARN"
+          echo "Region: ${{ env.AWS_REGION }}"
+          echo ""
+
+          # Try to assume role
+          echo "Attempting sts:AssumeRoleWithWebIdentity..."
+          RESULT=$(aws sts assume-role-with-web-identity \
+            --role-arn "$ROLE_ARN" \
+            --role-session-name "github-actions-test" \
+            --web-identity-token "$OIDC_TOKEN" \
+            --duration-seconds 900 \
+            2>&1)
+
+          if echo "$RESULT" | grep -q "AssumedRoleUser"; then
+            echo "✅ SUCCESS! AWS accepted the OIDC token"
+            echo "$RESULT" | jq .
+          else
+            echo "❌ FAILED! AWS rejected the token"
+            echo "Error: $RESULT"
+            # Don't exit - let the configure-aws-credentials action handle it
           fi
           echo ""
 
