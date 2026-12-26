@@ -115,6 +115,7 @@ resource "aws_iam_role_policy" "github_oidc_policy" {
         Effect = "Allow"
         Action = [
           "ecr:BatchGetImage",
+          "ecr:BatchCheckLayerAvailability",
           "ecr:GetDownloadUrlForLayer",
           "ecr:PutImage",
           "ecr:InitiateLayerUpload",
