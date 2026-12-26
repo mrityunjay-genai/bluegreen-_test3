@@ -85,7 +85,8 @@ resource "aws_iam_role" "github_oidc" {
           "token.actions.githubusercontent.com:repository_owner" = var.github_owner
         }
         StringLike = {
-          "token.actions.githubusercontent.com:sub" = "repo:${var.github_owner}/${var.github_repo_name}:*"
+          # GitHub OIDC token sub format: repo:owner@id/repo@id:ref:refs/heads/branch
+          "token.actions.githubusercontent.com:sub" = "repo:${var.github_owner}@*/${var.github_repo_name}@*:*"
         }
       }
     }]
