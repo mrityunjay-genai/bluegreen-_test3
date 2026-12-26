@@ -87,103 +87,54 @@ jobs:
       - name: Comprehensive OIDC Diagnostic Test
         shell: bash
         run: |
-          apt-get update >/dev/null 2>&1 && apt-get install -y jq aws-cli >/dev/null 2>&1
+          apt-get update >/dev/null 2>&1 && apt-get install -y jq >/dev/null 2>&1
 
-          echo "════════════════════════════════════════════════════════"
-          echo "GITHUB CONTEXT"
-          echo "════════════════════════════════════════════════════════"
           echo "Repository: ${{ github.repository }}"
           echo "Branch: ${{ github.ref_name }}"
-          echo "Ref: ${{ github.ref }}"
-          echo "Actor: ${{ github.actor }}"
           echo ""
 
-          echo "════════════════════════════════════════════════════════"
-          echo "STEP 1: Get OIDC Token"
-          echo "════════════════════════════════════════════════════════"
           RESPONSE=$(curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com")
           TOKEN=$(echo "$RESPONSE" | jq -r '.value // empty')
-          if [ -z "$TOKEN" ]; then
-            echo "❌ FAILED: Could not get OIDC token"
-            echo "Response: $RESPONSE"
-            exit 1
-          fi
-          echo "✅ Got OIDC token"
+          [ -n "$TOKEN" ] || { echo "❌ No OIDC token"; exit 1; }
 
-          echo ""
-          echo "════════════════════════════════════════════════════════"
-          echo "STEP 2: Decode Token Claims"
-          echo "════════════════════════════════════════════════════════"
           PAYLOAD=$(echo "$TOKEN" | cut -d. -f2)
           PAYLOAD="${PAYLOAD}$(printf '%*s' $(((4-${#PAYLOAD}%4)%4)) | tr ' ' '=')"
           DECODED=$(echo "$PAYLOAD" | base64 -d 2>/dev/null)
-          if [ -z "$DECODED" ]; then
-            echo "❌ FAILED: Could not decode token"
-            exit 1
-          fi
+          [ -n "$DECODED" ] || { echo "❌ Could not decode"; exit 1; }
 
-          echo "Full token claims:"
+          echo "OIDC Token Claims:"
           echo "$DECODED" | jq .
 
-          echo ""
-          echo "Key claims:"
           SUB=$(echo "$DECODED" | jq -r '.sub')
           AUD=$(echo "$DECODED" | jq -r '.aud')
           REPO_OWNER=$(echo "$DECODED" | jq -r '.repository_owner')
-          REPO=$(echo "$DECODED" | jq -r '.repository')
 
-          echo "  sub = $SUB"
-          echo "  aud = $AUD"
-          echo "  repository_owner = $REPO_OWNER"
-          echo "  repository = $REPO"
+          echo ""
+          echo "Critical Claims:"
+          echo "  sub:              $SUB"
+          echo "  aud:              $AUD"
+          echo "  repository_owner: $REPO_OWNER"
           echo ""
 
-          echo "════════════════════════════════════════════════════════"
-          echo "STEP 3: Trust Policy Validation"
-          echo "════════════════════════════════════════════════════════"
-          PASS=0
+          # Validation - use set +e to avoid exit on pipe failure
+          set +e
           FAIL=0
+          [ "$AUD" = "sts.amazonaws.com" ] || FAIL=1
+          echo "$SUB" | grep -qF "repo:mrityunjay-genai@" || FAIL=1
+          echo "$SUB" | grep -qF "/bluegreen_test2@" || FAIL=1
+          [ "$REPO_OWNER" = "mrityunjay-genai" ] || FAIL=1
+          set -e
 
-          if [ "$AUD" = "sts.amazonaws.com" ]; then
-            echo "  ✅ aud matches"
-            ((PASS++))
+          if [ $FAIL -eq 0 ]; then
+            echo "✅ ALL VALIDATION PASSED - Trust policy should match"
+            echo "OIDC_TOKEN=$TOKEN" >> $GITHUB_ENV
           else
-            echo "  ❌ aud MISMATCH: expected 'sts.amazonaws.com', got '$AUD'"
-            ((FAIL++))
-          fi
-
-          # Check if sub contains the expected owner and repo
-          SUB_CHECK=$(echo "$SUB" | grep -F "repo:mrityunjay-genai@" | grep -F "/bluegreen_test2@" || echo "NOMATCH")
-          if [ "$SUB_CHECK" != "NOMATCH" ]; then
-            echo "  ✅ sub matches (new GitHub format with IDs)"
-            ((PASS++))
-          else
-            echo "  ❌ sub MISMATCH: got '$SUB'"
-            echo "  Expected to contain: repo:mrityunjay-genai@<id>/bluegreen_test2@<id>"
-            ((FAIL++))
-          fi
-
-          if [ "$REPO_OWNER" = "mrityunjay-genai" ]; then
-            echo "  ✅ repository_owner matches"
-            ((PASS++))
-          else
-            echo "  ❌ repository_owner MISMATCH: expected 'mrityunjay-genai', got '$REPO_OWNER'"
-            ((FAIL++))
-          fi
-
-          echo ""
-          echo "Results: $PASS passed, $FAIL failed"
-          if [ $FAIL -gt 0 ]; then
-            echo "⚠️  Token claims do not match trust policy - see mismatches above"
+            echo "❌ VALIDATION FAILED"
+            echo "  aud should be: sts.amazonaws.com"
+            echo "  sub should contain: repo:mrityunjay-genai@<id>/bluegreen_test2@<id>"
+            echo "  repository_owner should be: mrityunjay-genai"
             exit 1
           fi
-          echo "✅ All trust policy conditions passed - token should be accepted by AWS"
-          echo ""
-          set +e  # Disable errexit for following commands
-
-          # Save token for next step
-          echo "OIDC_TOKEN=$TOKEN" >> $GITHUB_ENV
-          set -e
 
       - name: Test AWS STS AssumeRoleWithWebIdentity
         shell: bash
