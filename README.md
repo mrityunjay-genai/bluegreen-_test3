@@ -455,3 +455,4 @@ bluegreen/
 | Actions: `Not authorized to perform sts:AssumeRoleWithWebIdentity` | `AWS_ROLE_ARN` variable missing, or your org uses GitHub's new **immutable subject claim** | see the note below |
 | `terraform apply` wants to change the ECS service every time | expected — that is why `ignore_changes` is set | nothing to do |
 | Docker login 400 error | password piped with a newline | use the `.Trim()` form shown in step 2 |
+# Deployment Fix Complete - awslogs-region now uses correct AWS region
