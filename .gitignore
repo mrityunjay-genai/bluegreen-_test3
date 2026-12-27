@@ -9,7 +9,7 @@ venv/
 .terraform/
 *.tfstate
 *.tfstate.*
-terraform.tfvars
+
 tfplan
 
 # Never commit credentials
