@@ -151,36 +151,11 @@ jobs:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Load configuration from Terraform outputs
+      - name: Load configuration from deploy.sh (single source of truth)
         id: terraform
         run: |
-          # Derive resource names using the same logic as Terraform
-          GITHUB_REPO="${{ github.repository }}"
-          PROJECT_NAME=$(echo "$GITHUB_REPO" | sed 's|.*/||' | tr '_' '-')
-
-          # Construct resource names (must match Terraform outputs)
-          ECR_REPOSITORY="$PROJECT_NAME-app"
-          ECS_CLUSTER="$PROJECT_NAME-cluster"
-          ECS_SERVICE="$PROJECT_NAME-service"
-          TASK_FAMILY="$PROJECT_NAME-app"
-          CODEDEPLOY_APP="$PROJECT_NAME-app"
-          CODEDEPLOY_GROUP="$PROJECT_NAME-dg"
-          APP_COLOR="blue"
-
-          # Query AWS for ALB name
-          ALB_NAME=$(aws elbv2 describe-load-balancers --region "${{ env.AWS_REGION }}" \
-            --query "LoadBalancers[?Tags[?Key=='Project' && Value=='$PROJECT_NAME']].LoadBalancerName" \
-            --output text 2>/dev/null | head -1)
-
-          # Export as step outputs
-          echo "ecr_repository=$ECR_REPOSITORY" >> "$GITHUB_OUTPUT"
-          echo "ecs_cluster=$ECS_CLUSTER" >> "$GITHUB_OUTPUT"
-          echo "ecs_service=$ECS_SERVICE" >> "$GITHUB_OUTPUT"
-          echo "task_family=$TASK_FAMILY" >> "$GITHUB_OUTPUT"
-          echo "codedeploy_app=$CODEDEPLOY_APP" >> "$GITHUB_OUTPUT"
-          echo "codedeploy_group=$CODEDEPLOY_GROUP" >> "$GITHUB_OUTPUT"
-          echo "alb_name=$ALB_NAME" >> "$GITHUB_OUTPUT"
-          echo "app_color=$APP_COLOR" >> "$GITHUB_OUTPUT"
+          chmod +x deploy.sh
+          ./deploy.sh github-env >> "$GITHUB_OUTPUT"
 
       - name: Build and push image to ECR
         id: image
@@ -192,22 +167,22 @@ jobs:
           REGISTRY="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
 
           # Build the image
-          docker build -t "$REGISTRY/${{ steps.terraform.outputs.ecr_repository }}:$TAG" -t "$REGISTRY/${{ steps.terraform.outputs.ecr_repository }}:latest" .
+          docker build -t "$REGISTRY/${{ steps.terraform.outputs.ECR_REPOSITORY }}:$TAG" -t "$REGISTRY/${{ steps.terraform.outputs.ECR_REPOSITORY }}:latest" .
 
           # Refresh ECR login right before push
           aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$REGISTRY"
 
           # Push immediately with fresh credentials
-          docker push "$REGISTRY/${{ steps.terraform.outputs.ecr_repository }}:$TAG"
-          docker push "$REGISTRY/${{ steps.terraform.outputs.ecr_repository }}:latest"
-          echo "uri=$REGISTRY/${{ steps.terraform.outputs.ecr_repository }}:$TAG" >> "$GITHUB_OUTPUT"
+          docker push "$REGISTRY/${{ steps.terraform.outputs.ECR_REPOSITORY }}:$TAG"
+          docker push "$REGISTRY/${{ steps.terraform.outputs.ECR_REPOSITORY }}:latest"
+          echo "uri=$REGISTRY/${{ steps.terraform.outputs.ECR_REPOSITORY }}:$TAG" >> "$GITHUB_OUTPUT"
 
       # Take the task definition that is running right now and reuse it,
       # so we only ever change the image and the environment variables.
       - name: Download the current task definition
         run: |
           aws ecs describe-task-definition \
-            --task-definition "${{ steps.terraform.outputs.task_family }}" \
+            --task-definition "${{ steps.terraform.outputs.TASK_FAMILY }}" \
             --query taskDefinition \
           | jq 'del(.taskDefinitionArn, .revision, .status, .requiresAttributes,
                     .compatibilities, .registeredAt, .registeredBy)' \
@@ -218,11 +193,11 @@ jobs:
         uses: aws-actions/amazon-ecs-render-task-definition@v1
         with:
           task-definition: task-definition.json
-          container-name: ${{ steps.terraform.outputs.task_family }}
+          container-name: ${{ steps.terraform.outputs.TASK_FAMILY }}
           image: ${{ steps.image.outputs.uri }}
           environment-variables: |
             APP_VERSION=${{ github.sha }}
-            APP_COLOR=${{ steps.terraform.outputs.app_color }}
+            APP_COLOR=${{ steps.terraform.outputs.APP_COLOR }}
             ENVIRONMENT=${{ steps.env.outputs.name }}
 
       # This is the blue-green step. CodeDeploy starts the new (green) tasks,
@@ -234,12 +209,12 @@ jobs:
         continue-on-error: true
         with:
           task-definition: ${{ steps.render.outputs.task-definition }}
-          cluster: ${{ steps.terraform.outputs.ecs_cluster }}
-          service: ${{ steps.terraform.outputs.ecs_service }}
+          cluster: ${{ steps.terraform.outputs.ECS_CLUSTER }}
+          service: ${{ steps.terraform.outputs.ECS_SERVICE }}
           wait-for-service-stability: false
           codedeploy-appspec: appspec.yaml
-          codedeploy-application: ${{ steps.terraform.outputs.codedeploy_app }}
-          codedeploy-deployment-group: ${{ steps.terraform.outputs.codedeploy_group }}
+          codedeploy-application: ${{ steps.terraform.outputs.CODEDEPLOY_APP }}
+          codedeploy-deployment-group: ${{ steps.terraform.outputs.CODEDEPLOY_GROUP }}
 
       - name: Retry CodeDeploy if previous deployment is active
         if: failure() && steps.deploy.outcome == 'failure'
@@ -249,10 +224,10 @@ jobs:
           echo "Retrying CodeDeploy deployment..."
 
           TASK_DEF="${{ steps.render.outputs.task-definition }}"
-          CLUSTER="${{ steps.terraform.outputs.ecs_cluster }}"
-          SERVICE="${{ steps.terraform.outputs.ecs_service }}"
-          CODEDEPLOY_APP="${{ steps.terraform.outputs.codedeploy_app }}"
-          CODEDEPLOY_GROUP="${{ steps.terraform.outputs.codedeploy_group }}"
+          CLUSTER="${{ steps.terraform.outputs.ECS_CLUSTER }}"
+          SERVICE="${{ steps.terraform.outputs.ECS_SERVICE }}"
+          CODEDEPLOY_APP="${{ steps.terraform.outputs.CODEDEPLOY_APP }}"
+          CODEDEPLOY_GROUP="${{ steps.terraform.outputs.CODEDEPLOY_GROUP }}"
 
           # Manual CodeDeploy deployment via AWS CLI
           TASK_DEF_ARN=$(aws ecs register-task-definition --cli-input-json file://$TASK_DEF --query 'taskDefinition.taskDefinitionArn' --output text)
@@ -267,7 +242,7 @@ jobs:
       - name: Smoke test the live site
         run: |
           ALB=$(aws elbv2 describe-load-balancers \
-                  --names "${{ steps.terraform.outputs.alb_name }}" \
+                  --names "${{ steps.terraform.outputs.ALB_NAME }}" \
                   --query 'LoadBalancers[0].DNSName' --output text)
           chmod +x scripts/smoke-test.sh
           ./scripts/smoke-test.sh "http://$ALB"

@@ -124,11 +124,13 @@ if cd "$TF_DIR" && terraform validate > /dev/null 2>&1; then
         ECR_NAME=$(terraform output -raw ecr_repository_name 2>/dev/null || echo "")
         if [[ -n "$ECR_NAME" ]]; then
             pass "ECR repository name: $ECR_NAME"
-            if [[ "$ECR_NAME" == "$PROJECT_NAME" ]]; then
-                pass "ECR name matches project_name"
+            EXPECTED_ECR_NAME="${PROJECT_NAME}-app"
+
+            if [[ "$ECR_NAME" == "$EXPECTED_ECR_NAME" ]]; then
+                pass "ECR repository name matches expected naming"
             else
-                fail "ECR name ($ECR_NAME) doesn't match project_name ($PROJECT_NAME)"
-                ((FAILED++))
+                fail "ECR repository name should be '$EXPECTED_ECR_NAME' but found '$ECR_NAME'"
+                exit 1
             fi
         fi
     fi
@@ -154,38 +156,86 @@ else
 fi
 
 # Check 8: Workflow uses Terraform outputs
+# =============================================================================
+# Check 8: Workflow uses deploy.sh as Single Source of Truth
+# =============================================================================
 echo ""
-echo "Check 8: Verifying GitHub Actions workflow uses Terraform outputs"
+echo "Check 8: Verifying GitHub Actions workflow uses deploy.sh"
+
 if [[ -f "$WORKFLOW_FILE" ]]; then
-    # Check that workflow loads configuration from Terraform
-    if grep -q "Load configuration from Terraform outputs" "$WORKFLOW_FILE"; then
-        pass "Workflow dynamically loads configuration from Terraform outputs"
+
+    # -------------------------------------------------------------------------
+    # Workflow must use deploy.sh as the Single Source of Truth
+    # -------------------------------------------------------------------------
+    if grep -q "./deploy.sh github-env" "$WORKFLOW_FILE"; then
+        pass "Workflow loads configuration from deploy.sh"
     else
-        fail "Workflow does not load Terraform outputs - hardcoded values found"
+        fail "Workflow does not use deploy.sh github-env"
         exit 1
     fi
 
-    # Verify no hardcoded resource names (except CONTAINER_NAME and APP_COLOR which are constants)
-    if grep -q "ECR_REPOSITORY: bluegreen\|ECS_CLUSTER: bluegreen-cluster\|TASK_FAMILY: bluegreen-task\|CODEDEPLOY_APP: bluegreen-app" "$WORKFLOW_FILE"; then
-        fail "Workflow still contains hardcoded resource names"
-        echo "  Remove hardcoded env vars and use: \${{ steps.terraform.outputs.* }}"
-        exit 1
+    # -------------------------------------------------------------------------
+    # Workflow must make deploy.sh executable
+    # -------------------------------------------------------------------------
+    if grep -q "chmod +x deploy.sh" "$WORKFLOW_FILE"; then
+        pass "Workflow makes deploy.sh executable"
     else
-        pass "Workflow correctly avoids hardcoded resource names"
+        fail "Workflow does not make deploy.sh executable"
+        exit 1
     fi
 
-    # Verify required Terraform outputs are referenced
-    for output in ecr_repository ecs_cluster ecs_service task_family codedeploy_app codedeploy_group alb_name; do
-        if grep -q "steps.terraform.outputs.$output" "$WORKFLOW_FILE"; then
-            pass "  - Terraform output '$output' referenced in workflow"
-        else
-            fail "  - Missing Terraform output reference: '$output'"
-            exit 1
-        fi
-    done
+    # -------------------------------------------------------------------------
+    # Workflow must export deploy.sh output to GitHub Actions
+    # -------------------------------------------------------------------------
+    if grep -q 'github-env >> "\$GITHUB_OUTPUT"' "$WORKFLOW_FILE"; then
+        pass "Workflow exports deploy.sh configuration to GITHUB_OUTPUT"
+    else
+        fail "Workflow does not export deploy.sh output to GITHUB_OUTPUT"
+        exit 1
+    fi
+
+    # -------------------------------------------------------------------------
+    # Workflow must NOT derive resource names itself
+    # -------------------------------------------------------------------------
+    if grep -Eq \
+'PROJECT_NAME=.*sed|PROJECT_NAME=.*tr|GITHUB_REPO=.*sed|ECR_REPOSITORY=.*-app|ECS_CLUSTER=.*-cluster|TASK_FAMILY=.*-app|CODEDEPLOY_APP=.*-app|CODEDEPLOY_GROUP=.*-dg' \
+"$WORKFLOW_FILE"; then
+        fail "Workflow still derives resource names internally"
+        exit 1
+    else
+        pass "Workflow does not derive resource names internally"
+    fi
+
+    # -------------------------------------------------------------------------
+    # Required outputs from deploy.sh github-env
+    # -------------------------------------------------------------------------
+    REQUIRED_OUTPUTS=(
+    ECR_REPOSITORY
+    ECS_CLUSTER
+    ECS_SERVICE
+    TASK_FAMILY
+    CODEDEPLOY_APP
+    CODEDEPLOY_GROUP
+)
+
+for output in "${REQUIRED_OUTPUTS[@]}"; do
+    if grep -q "steps.terraform.outputs.${output}" "$WORKFLOW_FILE"; then
+        pass "Output '${output}' referenced"
+    else
+        fail "Missing output '${output}'"
+        exit 1
+    fi
+done
+
+if grep -Eq "CONTAINER_NAME:[[:space:]]*app" "$WORKFLOW_FILE"; then
+    pass "Workflow defines CONTAINER_NAME environment variable"
+else
+    fail "Workflow missing CONTAINER_NAME environment variable"
+    exit 1
+fi
+
 else
     fail "GitHub Actions workflow not found: $WORKFLOW_FILE"
-    ((FAILED++))
     exit 1
 fi
 
