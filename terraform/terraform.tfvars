@@ -13,7 +13,7 @@ desired_count = 2
 # >>> DEMO SWITCH <<<
 # Change this to "green", commit, push. The live page flips colour
 # in front of the class without a single second of downtime.
-app_color = "blue"
+app_color = "green"
 
 # Defaults:
 # aws_region     → defaults to us-east-2
