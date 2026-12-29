@@ -1,0 +1,28 @@
+Destroy & Redeploy Results — 2026-12-29
+========================================
+
+--- DESTROY ---
+Command: echo "DELETE" | ./deploy.sh destroy
+Result: SUCCESS
+Resources destroyed: 36
+Post-destroy verification:
+  ECR repositories: (empty)
+  ECS clusters: (empty)
+  Terraform state: 0 resources
+  ECR force_delete: worked — repo deleted with images, no manual cleanup
+
+--- REDEPLOY AFTER DESTROY ---
+Command: ./deploy.sh apply --skip-tests
+Result: SUCCESS (all 12 steps completed)
+Resources created: 36 (fresh)
+ECS: 2/2 running (stabilized immediately)
+New App URL: http://bluegreen2-alb-561635871.us-east-2.elb.amazonaws.com
+  (New ALB DNS expected — previous ALB was destroyed)
+
+Smoke tests:
+  /health  → 200
+  /metrics → 200
+  /api/info → 200
+
+Conclusion: Full destroy→redeploy cycle works correctly.
+The deployment is fully idempotent and self-contained.

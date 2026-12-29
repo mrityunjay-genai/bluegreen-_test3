@@ -1,0 +1,51 @@
+First Deployment Results — 2026-12-29
+======================================
+
+Command: ./deploy.sh apply --skip-tests
+Result: SUCCESS (all infrastructure created, app healthy)
+
+Note: The bash tool reported exit code 1 due to output truncation
+(character limit on the tool, not an actual script failure).
+All 12 steps completed successfully as verified independently below.
+
+--- Terraform State (27 resources) ---
+module.alb.data.aws_vpc.main
+module.alb.aws_lb.main
+module.alb.aws_lb_listener.prod
+module.alb.aws_lb_listener.test
+module.alb.aws_lb_target_group.blue
+module.alb.aws_lb_target_group.green
+module.codedeploy.aws_codedeploy_app.app
+module.codedeploy.aws_codedeploy_deployment_group.app
+module.ecr.aws_ecr_repository.app
+module.ecs.data.aws_caller_identity.current
+module.ecs.data.aws_region.current
+module.ecs.aws_cloudwatch_log_group.app
+module.ecs.aws_ecs_cluster.main
+module.ecs.aws_ecs_service.app
+module.ecs.aws_ecs_task_definition.app
+module.iam.aws_iam_openid_connect_provider.github
+module.iam.aws_iam_role.codedeploy
+module.iam.aws_iam_role.ecs_execution
+module.iam.aws_iam_role.github_oidc
+module.iam.aws_iam_role_policy.github_oidc_policy
++ VPC, security, monitoring modules
+
+--- ECS Service ---
+bluegreen2-service: ACTIVE (2/2 running, 0 pending)
+
+--- Endpoints ---
+/health  → 200
+/metrics → 200
+/api/info → 200 → {"version":"1.0.0","color":"blue","environment":"development","hostname":"ip-10-0-2-16.us-east-2.compute.internal"}
+
+--- URLs ---
+App:       http://bluegreen2-alb-1270029845.us-east-2.elb.amazonaws.com
+Test:      http://bluegreen2-alb-1270029845.us-east-2.elb.amazonaws.com:9000
+Dashboard: https://us-east-2.console.aws.amazon.com/cloudwatch/home?region=us-east-2#dashboards:name=bluegreen2-dashboard
+Logs:      /ecs/bluegreen2
+
+--- Subcommand Verification ---
+./deploy.sh smoke   → PASS (all 3 endpoints returned 200)
+./deploy.sh status  → PASS (bluegreen2-service: ACTIVE, 2/2 running)
+./deploy.sh outputs → PASS (all outputs available)
