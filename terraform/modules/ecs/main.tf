@@ -44,6 +44,11 @@ resource "aws_ecs_task_definition" "app" {
       containerPort = var.container_port
       protocol      = "tcp"
     }]
+    environment = [
+      { name = "APP_COLOR", value = var.app_color },
+      { name = "APP_VERSION", value = var.image_tag },
+      { name = "ENVIRONMENT", value = "production" }
+    ]
     logConfiguration = {
       logDriver = "awslogs"
       options = {
@@ -87,6 +92,10 @@ resource "aws_ecs_service" "app" {
 
   deployment_controller {
     type = "CODE_DEPLOY"
+  }
+
+  lifecycle {
+    ignore_changes = [load_balancer, task_definition]
   }
 
   depends_on = [

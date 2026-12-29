@@ -26,7 +26,13 @@ SCRIPTS_DIR="$REPO_ROOT/scripts"
 AWS_PROFILE="${AWS_PROFILE:-bluegreen}"
 SKIP_TESTS=false
 
-export AWS_PROFILE
+# In CI (GitHub Actions), credentials come from env vars, not a named profile.
+if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+    PROFILE_FLAG=()
+else
+    PROFILE_FLAG=(--profile "$AWS_PROFILE")
+    export AWS_PROFILE
+fi
 
 # =============================================================================
 # HELPER FUNCTIONS
@@ -95,7 +101,7 @@ derive_resource_names() {
         PROJECT_NAME=$(echo "$GITHUB_REPO" | sed 's|/|-|g')
     fi
 
-    ACCOUNT=$(aws sts get-caller-identity --profile "$AWS_PROFILE" --query Account --output text)
+    ACCOUNT=$(aws sts get-caller-identity "${PROFILE_FLAG[@]}" --query Account --output text)
     REGISTRY="$ACCOUNT.dkr.ecr.$AWS_REGION.amazonaws.com"
     ECR_REPOSITORY="${PROJECT_NAME}-app"
     IMAGE="$REGISTRY/$ECR_REPOSITORY"
@@ -130,7 +136,7 @@ check_docker() {
 }
 
 check_aws_credentials() {
-    if ! identity=$(aws sts get-caller-identity --profile "$AWS_PROFILE" --output json 2>/dev/null); then
+    if ! identity=$(aws sts get-caller-identity "${PROFILE_FLAG[@]}" --output json 2>/dev/null); then
         warn "AWS profile '$AWS_PROFILE' has no valid credentials"
         echo ""
         echo "  Paste the keys from AWS Console -> IAM -> Users -> Security credentials." >&2
@@ -138,12 +144,12 @@ check_aws_credentials() {
         read -rsp "  AWS Secret Access Key: " secret
         echo ""
 
-        aws configure set aws_access_key_id "$key_id" --profile "$AWS_PROFILE"
-        aws configure set aws_secret_access_key "$secret" --profile "$AWS_PROFILE"
-        aws configure set region "$AWS_REGION" --profile "$AWS_PROFILE"
-        aws configure set output json --profile "$AWS_PROFILE"
+        aws configure set aws_access_key_id "$key_id" "${PROFILE_FLAG[@]}"
+        aws configure set aws_secret_access_key "$secret" "${PROFILE_FLAG[@]}"
+        aws configure set region "$AWS_REGION" "${PROFILE_FLAG[@]}"
+        aws configure set output json "${PROFILE_FLAG[@]}"
 
-        identity=$(aws sts get-caller-identity --profile "$AWS_PROFILE" --output json) || die "AWS keys were rejected"
+        identity=$(aws sts get-caller-identity "${PROFILE_FLAG[@]}" --output json) || die "AWS keys were rejected"
     fi
 
     ACCOUNT=$(echo "$identity" | jq -r '.Account')
@@ -302,7 +308,7 @@ step_verify_ecr() {
     if aws ecr describe-repositories \
         --repository-names "$ECR_REPOSITORY" \
         --region "$AWS_REGION" \
-        --profile "$AWS_PROFILE" \
+        "${PROFILE_FLAG[@]}" \
         > /dev/null 2>&1; then
         ok "ECR repository exists"
     else
@@ -317,7 +323,7 @@ step_docker_login() {
     step 5 "Docker login to ECR"
 
     local pw
-    pw=$(aws ecr get-login-password --region "$AWS_REGION" --profile "$AWS_PROFILE") \
+    pw=$(aws ecr get-login-password --region "$AWS_REGION" "${PROFILE_FLAG[@]}") \
         || die "Failed to get ECR login password"
     echo "$pw" | docker login --username AWS --password-stdin "$REGISTRY" > /dev/null 2>&1 \
         || die "Docker login failed"
@@ -359,10 +365,87 @@ step_apply_infrastructure() {
 }
 
 # =============================================================================
+# STEP: Trigger CodeDeploy deployment (blue-green swap)
+# =============================================================================
+step_codedeploy() {
+    step 9 "Triggering CodeDeploy deployment"
+
+    local task_def_arn
+    task_def_arn=$(aws ecs describe-task-definition \
+        --task-definition "${PROJECT_NAME}-app" \
+        --region "$AWS_REGION" \
+        "${PROFILE_FLAG[@]}" \
+        --query 'taskDefinition.taskDefinitionArn' \
+        --output text 2>/dev/null) || die "Could not get task definition ARN"
+
+    local container_name="${PROJECT_NAME}-app"
+    local container_port=8000
+
+    local appspec
+    appspec=$(cat <<APPSPEC
+{
+  "version": 0.0,
+  "Resources": [{
+    "TargetService": {
+      "Type": "AWS::ECS::Service",
+      "Properties": {
+        "TaskDefinition": "$task_def_arn",
+        "LoadBalancerInfo": {
+          "ContainerName": "$container_name",
+          "ContainerPort": $container_port
+        }
+      }
+    }
+  }]
+}
+APPSPEC
+)
+
+    info "Task definition: $task_def_arn"
+    info "Triggering CodeDeploy..."
+
+    local deployment_id
+    deployment_id=$(aws deploy create-deployment \
+        --application-name "${PROJECT_NAME}-app" \
+        --deployment-group-name "${PROJECT_NAME}-dg" \
+        --revision "{\"revisionType\": \"AppSpecContent\", \"appSpecContent\": {\"content\": $(echo "$appspec" | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))')}}" \
+        --region "$AWS_REGION" \
+        "${PROFILE_FLAG[@]}" \
+        --query 'deploymentId' \
+        --output text 2>&1) || die "CodeDeploy create-deployment failed: $deployment_id"
+
+    ok "Deployment triggered: $deployment_id"
+
+    info "Waiting for CodeDeploy deployment to complete..."
+    local max_attempts=60
+    local attempt=0
+    while [[ $attempt -lt $max_attempts ]]; do
+        local status
+        status=$(aws deploy get-deployment \
+            --deployment-id "$deployment_id" \
+            --region "$AWS_REGION" \
+            "${PROFILE_FLAG[@]}" \
+            --query 'deploymentInfo.status' \
+            --output text 2>/dev/null || echo "Unknown")
+
+        case "$status" in
+            Succeeded) ok "CodeDeploy deployment succeeded"; return 0 ;;
+            Failed|Stopped) die "CodeDeploy deployment $status" ;;
+        esac
+
+        info "Attempt $((attempt+1))/$max_attempts: status=$status, waiting..."
+        sleep 10
+        ((attempt++))
+    done
+
+    die "CodeDeploy deployment did not complete after $((max_attempts * 10)) seconds"
+}
+
+# =============================================================================
 # STEP: Get terraform outputs
 # =============================================================================
 step_get_outputs() {
-    step 9 "Retrieving outputs"
+    step 10 "Retrieving outputs"
 
     pushd "$TF_DIR" > /dev/null
     APP_URL=$(terraform output -raw app_url 2>/dev/null) || die "Missing app_url output"
@@ -377,7 +460,7 @@ step_get_outputs() {
 # STEP: Wait for ECS stability
 # =============================================================================
 step_wait_ecs() {
-    step 10 "Waiting for ECS service to stabilize"
+    step 11 "Waiting for ECS service to stabilize"
 
     local max_attempts=30
     local attempt=0
@@ -388,7 +471,7 @@ step_wait_ecs() {
             --cluster "${PROJECT_NAME}-cluster" \
             --services "${PROJECT_NAME}-service" \
             --region "$AWS_REGION" \
-            --profile "$AWS_PROFILE" \
+            "${PROFILE_FLAG[@]}" \
             --query 'services[0].runningCount' \
             --output text 2>/dev/null || echo "0")
 
@@ -409,7 +492,7 @@ step_wait_ecs() {
 # STEP: Smoke tests
 # =============================================================================
 step_smoke_tests() {
-    step 11 "Running smoke tests"
+    step 12 "Running smoke tests"
 
     local max_attempts=12
     local attempt=0
@@ -442,13 +525,13 @@ step_smoke_tests() {
 # STEP: Print summary
 # =============================================================================
 step_summary() {
-    step 12 "Deployment Complete"
+    step 13 "Deployment Complete"
 
     local alarms
     alarms=$(aws cloudwatch describe-alarms \
         --alarm-name-prefix "$PROJECT_NAME" \
         --region "$AWS_REGION" \
-        --profile "$AWS_PROFILE" \
+        "${PROFILE_FLAG[@]}" \
         --query "length(MetricAlarms)" \
         --output text 2>/dev/null || echo "0")
 
@@ -500,6 +583,7 @@ cmd_apply() {
     step_docker_build
     step_docker_push
     step_apply_infrastructure
+    step_codedeploy
     step_get_outputs
     step_wait_ecs
     step_smoke_tests
@@ -556,10 +640,10 @@ cmd_status() {
     echo "    App Color:   $APP_COLOR"
     echo ""
 
-    if aws ecs describe-clusters --cluster "${PROJECT_NAME}-cluster" --region "$AWS_REGION" --profile "$AWS_PROFILE" > /dev/null 2>&1; then
+    if aws ecs describe-clusters --cluster "${PROJECT_NAME}-cluster" --region "$AWS_REGION" "${PROFILE_FLAG[@]}" > /dev/null 2>&1; then
         echo "  ECS SERVICE"
         aws ecs describe-services --cluster "${PROJECT_NAME}-cluster" --services "${PROJECT_NAME}-service" \
-            --region "$AWS_REGION" --profile "$AWS_PROFILE" \
+            --region "$AWS_REGION" "${PROFILE_FLAG[@]}" \
             --query 'services[0].[serviceName,status,runningCount,desiredCount]' \
             --output text | awk '{print "    " $1 ": " $2 " (" $3 "/" $4 " running)"}'
         echo ""
@@ -578,7 +662,7 @@ cmd_logs() {
     info "Tailing logs from: $log_group"
     echo ""
 
-    aws logs tail "$log_group" --follow --region "$AWS_REGION" --profile "$AWS_PROFILE"
+    aws logs tail "$log_group" --follow --region "$AWS_REGION" "${PROFILE_FLAG[@]}"
 }
 
 # =============================================================================

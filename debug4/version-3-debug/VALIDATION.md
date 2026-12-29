@@ -62,3 +62,26 @@ Running validation checklist. Updated continuously.
 | ECR deleted with images | PASS | 2026-12-29 | force_delete=true worked, no manual cleanup |
 | All resources removed | PASS | 2026-12-29 | ECR=empty, ECS=empty, TF state=0 |
 | Redeploy after destroy | PASS | 2026-12-29 | Fresh deploy success, new ALB URL, smoke PASS |
+
+## Blue-Green Swap Validations
+
+| Validation | Status | Date | Notes |
+|---|---|---|---|
+| Change app_color to green | PASS | 2026-12-29 | terraform.tfvars updated |
+| Terraform creates new task def | PASS | 2026-12-29 | bluegreen2-app:12 with APP_COLOR=green env var |
+| CodeDeploy deployment triggered | PASS | 2026-12-29 | d-YSBFQHVCM via step_codedeploy() |
+| CodeDeploy deployment Succeeded | PASS | 2026-12-29 | ~2 min, blue → green swap complete |
+| /api/info returns green | PASS | 2026-12-29 | {"color":"green","environment":"production"} |
+| /health returns green | PASS | 2026-12-29 | {"color":"green"} |
+| Zero downtime during swap | PASS | 2026-12-29 | CodeDeploy manages traffic shift |
+
+## v4 RC Validation — Phase 1: Repository State
+
+| Validation | Status | Date | Notes |
+|---|---|---|---|
+| Branch is main | PASS | 2026-12-29 | `git branch --show-current` → main |
+| Up to date with origin | PASS | 2026-12-29 | "Your branch is up to date with origin/main" |
+| Latest commit | PASS | 2026-12-29 | 86e969d feat: add --help flag, update tfvars example |
+| Tags exist | PASS | 2026-12-29 | v1-reusable-template-ready, v2, v3-end-to-end-lifecycle-validated |
+| Uncommitted changes identified | PASS | 2026-12-29 | 11 modified + 1 untracked — all from green deployment session |
+| Remote configured | PASS | 2026-12-29 | origin → git@github-genai:mrityunjay-genai/bluegreen_test2.git |

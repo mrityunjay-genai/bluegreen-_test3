@@ -65,7 +65,7 @@ data "aws_vpc" "main" {
   }
 }
 
-# Production Listener (Port 80 -> Blue)
+# Production Listener (Port 80 -> Blue initially, CodeDeploy swaps after)
 resource "aws_lb_listener" "prod" {
   load_balancer_arn = aws_lb.main.arn
   port              = 80
@@ -76,12 +76,16 @@ resource "aws_lb_listener" "prod" {
     target_group_arn = aws_lb_target_group.blue.arn
   }
 
+  lifecycle {
+    ignore_changes = [default_action]
+  }
+
   tags = {
     Name = "${var.project_name}-prod-listener"
   }
 }
 
-# Test Listener (Port 9000 -> Green)
+# Test Listener (Port 9000 -> Green initially, CodeDeploy swaps after)
 resource "aws_lb_listener" "test" {
   load_balancer_arn = aws_lb.main.arn
   port              = 9000
@@ -90,6 +94,10 @@ resource "aws_lb_listener" "test" {
   default_action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.green.arn
+  }
+
+  lifecycle {
+    ignore_changes = [default_action]
   }
 
   tags = {

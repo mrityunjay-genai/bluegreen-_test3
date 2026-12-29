@@ -1,0 +1,13 @@
+=== Green Deployment Test Results ===
+Date: Tue 29 Dec 2026 04:09:59 PM IST
+
+--- /api/info ---
+{"version":"latest","color":"green","environment":"production","hostname":"ip-10-0-1-7.us-east-2.compute.internal"}
+--- /health ---
+{"status":"healthy","version":"latest","color":"green"}
+--- CodeDeploy Deployment ---
+{
+    "status": "Succeeded",
+    "createTime": "2026-12-29T16:04:42.195000+05:30",
+    "completeTime": "2026-12-29T16:07:30.728000+05:30"
+}

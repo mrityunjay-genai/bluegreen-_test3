@@ -25,6 +25,6 @@
 ## Low Priority
 
 - [x] **Add --help flag**: `--help`, `-h`, `help` all work — CHANGELOG 2026-12-29 00:50
-- [ ] **Improve README**: Update to match v3 command interface
-- [ ] **Green deployment test**: Change app_color to green, redeploy
+- [x] **Improve README**: Complete rewrite for v3 — single-script interface, 13-step pipeline, all commands documented. See CHANGELOG 2026-12-29 01:10
+- [x] **Green deployment test**: CodeDeploy swap blue→green PASS. Required 3 fixes (env vars, lifecycle ignore, step_codedeploy). See CHANGELOG 2026-12-29 01:00
 - [ ] **Cleanup debug directories**: Archive debug-2, debug-3 contents
