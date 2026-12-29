@@ -127,3 +127,60 @@ All code modifications are recorded here. Never overwrite — always append.
 **Note**: New ALB URL is expected — destroy removes the ALB, recreate gives new DNS.
 
 ---
+
+## 2026-12-29 00:40 — Idempotency Test SUCCESS
+
+**Command**: `./deploy.sh apply --skip-tests` on running infrastructure
+**Result**: All 12 steps completed with zero changes.
+**Terraform**: "No changes. 0 added, 0 changed, 0 destroyed" (both ECR target and full apply)
+**Docker**: All layers cached (instant build)
+**ECS**: Already 2/2 stable (no restart)
+**Smoke**: All endpoints 200
+
+---
+
+## 2026-12-29 00:45 — All Subcommands Verified
+
+All 11 commands tested and passing:
+
+| Command | Result |
+|---------|--------|
+| apply | PASS |
+| apply --skip-tests | PASS |
+| destroy | PASS |
+| validate | PASS |
+| plan | PASS |
+| init | PASS |
+| outputs | PASS |
+| status | PASS |
+| logs | PASS (tails correctly, killed by timeout) |
+| smoke | PASS |
+| github-env | PASS |
+| (unknown command) | PASS (shows help text + exit 1 — KI-001 fix confirmed) |
+
+**test_url port 9000**: Returns 503 — correct (green listener, no green deployment active).
+
+**Full results saved**: outputs/subcommand-test-results.txt
+
+---
+
+## 2026-12-29 00:50 — Add --help flag and usage() function
+
+**File**: deploy.sh
+**Function**: usage() (new), main() (updated)
+**Reason**: Users need `--help` to discover available commands.
+**Previous Behaviour**: `./deploy.sh --help` → "Unknown command" + help text + exit 1.
+**New Behaviour**: `--help`, `-h`, `help` all print usage and exit 0. Unknown commands still show help but exit 1.
+**Validation**: All three help variants work. `bash -n deploy.sh` → SYNTAX OK.
+**Status**: PASS
+
+---
+
+## 2026-12-29 00:51 — Update terraform.tfvars.example
+
+**File**: terraform/terraform.tfvars.example
+**Reason**: Old example had outdated references (old `--skip-tests` format, mentions "push code to main").
+**New Behaviour**: Clean example with correct v3 command format and minimal comments.
+**Status**: PASS
+
+---

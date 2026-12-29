@@ -608,6 +608,25 @@ cmd_smoke() {
 # MAIN: Parse arguments and dispatch
 # =============================================================================
 
+usage() {
+    echo ""
+    echo "  Usage: ./deploy.sh <command> [options]"
+    echo ""
+    echo "  Commands:"
+    echo "    apply              Full deployment (terraform + docker + ECS)"
+    echo "    apply --skip-tests Deploy without running pytest"
+    echo "    destroy            Delete all AWS resources"
+    echo "    plan               Show terraform plan"
+    echo "    validate           Validate tools, config, AWS login"
+    echo "    init               Initialize terraform only"
+    echo "    outputs            Show terraform outputs"
+    echo "    status             Show deployment status"
+    echo "    logs               Tail CloudWatch logs"
+    echo "    smoke              Run smoke tests"
+    echo "    github-env         Output KEY=VALUE for GitHub Actions"
+    echo ""
+}
+
 main() {
     local command="${1:-apply}"
     local arg2="${2:-}"
@@ -617,50 +636,23 @@ main() {
             [[ "$arg2" == "--skip-tests" ]] && SKIP_TESTS=true
             cmd_apply
             ;;
-        destroy)
-            cmd_destroy
-            ;;
-        init)
-            cmd_init
-            ;;
-        plan)
-            cmd_plan
-            ;;
-        validate)
-            cmd_validate
-            ;;
-        outputs)
-            cmd_outputs
-            ;;
-        status)
-            cmd_status
-            ;;
-        logs)
-            cmd_logs
-            ;;
-        smoke)
-            cmd_smoke
-            ;;
-        github-env)
-            cmd_github_env
+        destroy)    cmd_destroy ;;
+        init)       cmd_init ;;
+        plan)       cmd_plan ;;
+        validate)   cmd_validate ;;
+        outputs)    cmd_outputs ;;
+        status)     cmd_status ;;
+        logs)       cmd_logs ;;
+        smoke)      cmd_smoke ;;
+        github-env) cmd_github_env ;;
+        --help|-h|help)
+            usage
+            exit 0
             ;;
         *)
             echo ""
             echo "  Unknown command: $command"
-            echo ""
-            echo "  Available commands:"
-            echo "    apply              Full deployment (terraform + docker + ECS)"
-            echo "    apply --skip-tests Deploy without running pytest"
-            echo "    destroy            Delete all AWS resources"
-            echo "    plan               Show terraform plan"
-            echo "    validate           Validate tools, config, AWS login"
-            echo "    init               Initialize terraform only"
-            echo "    outputs            Show terraform outputs"
-            echo "    status             Show deployment status"
-            echo "    logs               Tail CloudWatch logs"
-            echo "    smoke              Run smoke tests"
-            echo "    github-env         Output KEY=VALUE for GitHub Actions"
-            echo ""
+            usage
             exit 1
             ;;
     esac

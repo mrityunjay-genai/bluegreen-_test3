@@ -1,92 +1,33 @@
 # =============================================================================
-# terraform.tfvars - Configuration for Blue-Green Deployment
+# Blue-Green Deployment Configuration
 # =============================================================================
 #
-# This is the ONLY file you should edit when setting up this project.
-# Copy this file to terraform.tfvars and fill in the REQUIRED values.
-#
-# Example:
+# Copy this file and fill in the required values:
 #   cp terraform.tfvars.example terraform.tfvars
-#   vim terraform.tfvars
-#   # Update: github_repo = "alice/bluegreen_deployment"
-#   # Save and exit
-#   ./deploy.sh --skip-tests
+#
+# Then deploy:
+#   ./deploy.sh apply --skip-tests
 #
 # =============================================================================
 
 # REQUIRED: Your GitHub repository (format: owner/repo)
-# This is used for:
-#   1. OIDC trust policy (GitHub Actions can only deploy from this repo)
-#   2. deploy.sh to push code
-#   3. Naming your AWS resources (if project_name not specified)
-#
-# Example values:
-#   github_repo = "alice/bluegreen_deployment"
-#   github_repo = "my-org/my-bluegreen-app"
-#   github_repo = "john-smith/monorepo-blue-green-service"
-#
-github_repo = "YOUR-GITHUB-USERNAME/bluegreen_deployment"
+github_repo = "YOUR-GITHUB-USERNAME/YOUR-REPO-NAME"
 
-
-# OPTIONAL: AWS region where resources will be created
-# Default: us-east-2 (Ohio)
-# Other options: us-west-1, us-west-2, eu-west-1, ap-southeast-1, etc.
-#
+# OPTIONAL: AWS region (default: us-east-2)
 # aws_region = "us-east-2"
 
+# OPTIONAL: Project name prefix for all resources.
+# If empty, auto-derived from github_repo (e.g. "your-org-your-repo").
+# Must be lowercase alphanumeric with hyphens/underscores. No dots.
+# project_name = "myproject"
 
-# OPTIONAL: Name prefix for all AWS resources
-# Default: auto-derived from github_repo (replace "/" with "-")
-#
-# Examples:
-#   - If github_repo = "alice/bluegreen_deployment", then:
-#       project_name defaults to "alice-bluegreen_deployment"
-#   - You can override:
-#       project_name = "alice-app"  → creates "alice-app-cluster", "alice-app-service", etc.
-#
-# This affects:
-#   - ECR repository name
-#   - ECS cluster name
-#   - ECS service name
-#   - CodeDeploy application name
-#   - ALB name
-#   - All CloudWatch logs and alarms
-#
-# project_name = ""  # Leave empty to use auto-derived value
-
-
-# OPTIONAL: Number of Fargate tasks to run
-# Default: 2 (one per Availability Zone for high availability)
-# Options: 1 (dev), 2 (prod), or higher
-#
+# OPTIONAL: Number of ECS Fargate tasks (default: 2)
 # desired_count = 2
 
+# OPTIONAL: Blue or green for the demo page color (default: blue)
+# Change to "green" and redeploy to demonstrate zero-downtime swap.
+app_color = "blue"
 
-# OPTIONAL: Email address for CloudWatch alarms
-# Default: "" (empty - alarms created but not sent)
-#
-# If you set this, AWS will send you a confirmation email once.
-# Click the link in that email to enable alarm notifications.
-#
-# alert_email = "your-email@example.com"
-
-
-# =============================================================================
-# That's it! No other configuration needed.
-# =============================================================================
-#
-# After creating terraform.tfvars:
-#
-#   1. Verify settings:
-#      terraform plan -var-file=terraform/terraform.tfvars
-#
-#   2. Deploy infrastructure:
-#      ./deploy.sh --skip-tests
-#
-#   3. The script will:
-#      - Create all AWS infrastructure
-#      - Configure GitHub OIDC role
-#      - Push your code to main branch
-#      - Watch GitHub Actions deploy
-#
-# =============================================================================
+# OPTIONAL: Email for CloudWatch alarm notifications.
+# Leave empty to create alarms without sending emails.
+# alert_email = "you@example.com"

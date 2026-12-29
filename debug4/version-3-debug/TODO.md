@@ -17,14 +17,14 @@
 
 ## Medium Priority
 
-- [ ] **Test idempotency**: Run apply twice, confirm no errors
-- [ ] **Test all subcommands**: validate, plan, ~~status~~, logs, ~~smoke~~, ~~outputs~~, github-env (3/7 done)
-- [ ] **Verify test_url port 9000**: Confirm ALB test listener is on port 9000
-- [ ] **Create terraform.tfvars.example**: Template for new users
+- [x] **Test idempotency**: 0 added, 0 changed, 0 destroyed — CHANGELOG 2026-12-29 00:40
+- [x] **Test all subcommands**: All 11 commands PASS — CHANGELOG 2026-12-29 00:45
+- [x] **Verify test_url port 9000**: Returns 503 (correct — green listener, no green active)
+- [x] **Create terraform.tfvars.example**: Updated with v3 command format — CHANGELOG 2026-12-29 00:51
 
 ## Low Priority
 
-- [ ] **Add --help flag**: Print usage when user runs `./deploy.sh --help`
+- [x] **Add --help flag**: `--help`, `-h`, `help` all work — CHANGELOG 2026-12-29 00:50
 - [ ] **Improve README**: Update to match v3 command interface
 - [ ] **Green deployment test**: Change app_color to green, redeploy
 - [ ] **Cleanup debug directories**: Archive debug-2, debug-3 contents

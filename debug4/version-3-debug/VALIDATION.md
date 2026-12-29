@@ -45,7 +45,14 @@ Running validation checklist. Updated continuously.
 | deploy.sh status | PASS | 2026-12-29 | Shows ACTIVE, 2/2 running |
 | deploy.sh smoke | PASS | 2026-12-29 | All 3 endpoints return 200 |
 | deploy.sh outputs | PASS | 2026-12-29 | All outputs available |
-| Idempotency (run apply again) | PENDING | | |
+| Idempotency (run apply again) | PASS | 2026-12-29 | 0 added, 0 changed, 0 destroyed. All layers cached. |
+| deploy.sh validate | PASS | 2026-12-29 | Tools, AWS, TF fmt, TF validate, config all pass |
+| deploy.sh plan | PASS | 2026-12-29 | "No changes" — infra matches config |
+| deploy.sh init | PASS | 2026-12-29 | Terraform initialized |
+| deploy.sh logs | PASS | 2026-12-29 | Tails /ecs/bluegreen2 correctly |
+| deploy.sh github-env | PASS | 2026-12-29 | KEY=VALUE output correct |
+| Unknown command help text | PASS | 2026-12-29 | KI-001 fix confirmed — help displays before exit |
+| test_url port 9000 | PASS | 2026-12-29 | Returns 503 (expected — green listener, no green active) |
 
 ## Destroy Validations
 

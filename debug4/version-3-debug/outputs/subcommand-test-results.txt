@@ -1,0 +1,29 @@
+Subcommand Test Results — 2026-12-29
+======================================
+
+Command                    | Result | Notes
+---------------------------|--------|------
+./deploy.sh apply          | PASS   | All 12 steps, full deploy
+./deploy.sh apply --skip   | PASS   | Tests correctly skipped
+./deploy.sh destroy        | PASS   | 36 resources destroyed
+./deploy.sh validate       | PASS   | Tools, AWS, TF fmt, TF validate, config
+./deploy.sh plan           | PASS   | "No changes" (infra matches config)
+./deploy.sh init           | PASS   | Terraform initialized
+./deploy.sh outputs        | PASS   | All outputs displayed
+./deploy.sh status         | PASS   | ACTIVE, 2/2 running
+./deploy.sh logs           | PASS   | Tails /ecs/bluegreen2 (killed by timeout, expected)
+./deploy.sh smoke          | PASS   | /health, /metrics, /api/info all 200
+./deploy.sh github-env     | PASS   | KEY=VALUE pairs output correctly
+./deploy.sh badcommand     | PASS   | Error + help text displayed, exit 1
+
+Idempotency Test:
+  ./deploy.sh apply --skip-tests (on running infra)
+  Result: PASS
+  Terraform: "No changes. 0 added, 0 changed, 0 destroyed" (both ECR target and full apply)
+  Docker: All layers cached
+  ECS: Already 2/2 stable
+  Smoke: All 200
+
+Test URL (port 9000):
+  http://bluegreen2-alb-561635871.us-east-2.elb.amazonaws.com:9000/health → 503
+  Expected: Green listener returns 503 when no green deployment active. CORRECT.
